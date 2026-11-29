@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bir Gün Kavuştuğumuzda...</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Poppins:wght@300;400;500&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #06060c;
+            font-family: 'Poppins', sans-serif;
+            touch-action: none;
+        }
+
+        #bg-canvas {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .scene {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            overflow: hidden;
+            z-index: 5;
+            perspective: 1600px;
+        }
+
+        .landscape-wrapper {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 1.3s cubic-bezier(0.16, 1, 0.3, 1);
+            transform-style: preserve-3d;
+            will-change: transform;
+            cursor: grab;
+        }
+
+        .landscape-wrapper:active {
+            cursor: grabbing;
+        }
+
+        .landscape-wrapper.zoomed {
+            transform: scale(1) translateZ(0);
+        }
+
+        .landscape {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center 40%;
+            image-rendering: high-quality;
+            filter: brightness(0.93) contrast(1.1) saturate(1.18);
+            transition: filter 1s ease;
+            user-select: none;
+            -webkit-user-drag: none;
+            transform-origin: center center;
+            will-change: transform;
+        }
+
+        .landscape-wrapper.zoomed .landscape {
+            filter: brightness(1.05) contrast(1.15) saturate(1.22);
+        }
+
+        .vignette {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse at center, transparent 35%, rgba(0,0,0,0.6) 100%);
+            pointer-events: none;
+            z-index: 6;
+            transition: opacity 0.8s ease;
+        }
+
+        .overlay-top {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            padding: 28px 18px 0;
+            text-align: center;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .title {
+            font-family: 'Dancing Script', cursive;
+            font-size: clamp(2.4rem, 7vw, 3.9rem);
+            color: #fff;
+            text-shadow: 0 0 40px rgba(255, 120, 80, 0.8), 0 4px 20px rgba(0,0,0,0.7);
+            margin-bottom: 6px;
+            opacity: 0;
+            animation: fadeUp 1.4s ease forwards 0.3s;
+        }
+
+        .hint {
+            font-size: 0.92rem;
+            font-weight: 300;
+            color: rgba(255,255,255,0.9);
+            text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+            opacity: 0;
+            animation: fadeUp 1.4s ease forwards 0.9s;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 110px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 12px;
+            z-index: 30;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+        }
+
+        .controls.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .ctrl-btn {
+            background: rgba(15,15,25,0.75);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,180,140,0.3);
+            color: #fff;
+            padding: 11px 18px;
+            border-radius: 50px;
+            font-size: 0.9rem;
+            font-weight: 400;
+            cursor: pointer;
+            transition: all 0.2s;
+            user-select: none;
+        }
+
+        .ctrl-btn:active {
+            transform: scale(0.95);
+            background: rgba(255,100,70,0.3);
+        }
+
+        .message-panel {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            padding: 0 14px 24px;
+            z-index: 25;
+            display: flex;
+            justify-content: center;
+            pointer-events: none;
+        }
+
+        .message-card {
+            background: rgba(10,10,18,0.82);
+            backdrop-filter: blur(18px);
+            border: 1px solid rgba(255,170,140,0.28);
+            border-radius: 22px;
+            padding: 20px 22px;
+            max-width: 440px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+            opacity: 0;
+            transform: translateY(30px) scale(0.95);
+            transition: all 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+            pointer-events: auto;
+        }
+
+        .message-card.show {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+
+        .message-card p {
+            font-size: 1.12rem;
+            line-height: 1.65;
+            color: #f7f3ef;
+            font-weight: 300;
+            margin-bottom: 16px;
+            min-height: 3.1em;
+        }
+
+        .close-btn {
+            background: linear-gradient(135deg, #ff6b6b, #e74c3c);
+            color: white;
+            border: none;
+            padding: 10px 28px;
+            border-radius: 50px;
+            font-size: 0.92rem;
+            font-weight: 500;
+            cursor: pointer;
+            box-shadow: 0 6px 18px rgba(231,76,60,0.4);
+        }
+
+        .tap-hint {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 72px; height: 72px;
+            border: 2px solid rgba(255,255,255,0.4);
+            border-radius: 50%;
+            z-index: 15;
+            pointer-events: none;
+            opacity: 0.7;
+            animation: pulse 2.4s ease-in-out infinite;
+        }
+
+        .tap-hint::after {
+            content: '';
+            position: absolute;
+            inset: 13px;
+            border: 1.5px solid rgba(255,190,140,0.5);
+            border-radius: 50%;
+        }
+
+        .landscape-wrapper.zoomed \~ .tap-hint {
+            opacity: 0;
+        }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(18px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.65; }
+            50% { transform: translate(-50%, -50%) scale(1.14); opacity: 0.25; }
+        }
+
+        @media (max-width: 600px) {
+            .title { font-size: 2.3rem; }
+            .hint { font-size: 0.85rem; }
+            .message-card p { font-size: 1.05rem; }
+            .controls { bottom: 100px; gap: 8px; }
+            .ctrl-btn { padding: 10px 14px; font-size: 0.85rem; }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+
+<div class="scene">
+    <div class="landscape-wrapper" id="wrapper">
+        <img 
+            src="https://images.pexels.com/photos/28821763/pexels-photo-28821763.jpeg?auto=compress&cs=tinysrgb&w=2400" 
+            alt="Toskana villası ve bahçe"
+            class="landscape"
+            id="landscape"
+            draggable="false"
+        >
+    </div>
+
+    <div class="vignette"></div>
+    <div class="tap-hint"></div>
+
+    <div class="overlay-top">
+        <h1 class="title">Bir Gün Kavuştuğumuzda</h1>
+        <p class="hint" id="hintText">Eve gitmek için ortaya çift dokun</p>
+    </div>
+
+    <div class="controls" id="controls">
+        <button class="ctrl-btn" id="btnLeft">← Sola</button>
+        <button class="ctrl-btn" id="btnReset">Ortaya Dön</button>
+        <button class="ctrl-btn" id="btnRight">Sağa →</button>
+    </div>
+
+    <div class="message-panel">
+        <div class="message-card" id="msgCard">
+            <p id="msgText">...</p>
+            <button class="close-btn" id="closeBtn">Kapat</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const wrapper = document.getElementById('wrapper');
+    const landscape = document.getElementById('landscape');
+    const msgCard = document.getElementById('msgCard');
+    const msgText = document.getElementById('msgText');
+    const closeBtn = document.getElementById('closeBtn');
+    const controls = document.getElementById('controls');
+    const hintText = document.getElementById('hintText');
+
+    const mesajlar = [
+        "Seninle her sabah bu evde uyanmak istiyorum.",
+        "Bahçesinde birlikte kahve içeceğimiz günü hayal ediyorum.",
+        "Kapıyı her açtığında beni gülümseyerek karşılayacağın bir yuva.",
+        "Bu ev sadece bir hayal, ama seninle gerçek olacak.",
+        "Işıkları açık bıraktım, belki bir gün gelirsin diye.",
+        "Cypress ağaçlarının altında seninle yürüdüğümüz o yolu hayal ediyorum.",
+        "Gün batımında bu tepelerde el ele oturacağımız akşamlar için yaşıyorum.",
+        "Bahçenin o sessiz köşesinde seninle oturmak istiyorum.",
+        "Evin etrafında yürürken seninle konuştuğumuz o sohbetleri özlüyorum."
+    ];
+
+    let isZoomed = false;
+    let scale = 1;
+    let posX = 0;
+    let posY = 0;
+    let isDragging = false;
+    let startX, startY;
+    let lastTap = 0;
+
+    function updateTransform() {
+        landscape.style.transform = `translate(${posX}px, \( {posY}px) scale( \){scale})`;
+    }
+
+    function enterExplore() {
+        isZoomed = true;
+        scale = 3.8;
+        posX = 0;
+        posY = 0;
+        wrapper.classList.add('zoomed');
+        controls.classList.add('show');
+        hintText.textContent = "Sürükleyerek bahçeyi gez • Butonlarla da dolaşabilirsin";
+        updateTransform();
+        setTimeout(showMessage, 900);
+    }
+
+    function exitExplore() {
+        isZoomed = false;
+        scale = 1;
+        posX = 0;
+        posY = 0;
+        wrapper.classList.remove('zoomed');
+        controls.classList.remove('show');
+        hintText.textContent = "Eve gitmek için ortaya çift dokun";
+        updateTransform();
+        hideMessage();
+    }
+
+    function showMessage() {
+        msgText.textContent = mesajlar[Math.floor(Math.random() * mesajlar.length)];
+        msgCard.classList.add('show');
+    }
+
+    function hideMessage() {
+        msgCard.classList.remove('show');
+    }
+
+    // Çift dokunuş
+    landscape.addEventListener('click', (e) => {
+        const now = Date.now();
+        if (now - lastTap < 320) {
+            if (!isZoomed) enterExplore();
+            else exitExplore();
+        }
+        lastTap = now;
+    });
+
+    // Sürükleme (mouse + touch)
+    function startDrag(e) {
+        if (!isZoomed) return;
+        isDragging = true;
+        const point = e.touches ? e.touches[0] : e;
+        startX = point.clientX - posX;
+        startY = point.clientY - posY;
+    }
+
+    function moveDrag(e) {
+        if (!isDragging || !isZoomed) return;
+        e.preventDefault();
+        const point = e.touches ? e.touches[0] : e;
+        posX = point.clientX - startX;
+        posY = point.clientY - startY;
+
+        // Sınırlar (çok kaçmasın)
+        const maxX = (scale - 1) * window.innerWidth * 0.45;
+        const maxY = (scale - 1) * window.innerHeight * 0.4;
+        posX = Math.max(-maxX, Math.min(maxX, posX));
+        posY = Math.max(-maxY, Math.min(maxY, posY));
+
+        updateTransform();
+    }
+
+    function endDrag() {
+        isDragging = false;
+    }
+
+    landscape.addEventListener('mousedown', startDrag);
+    window.addEventListener('mousemove', moveDrag);
+    window.addEventListener('mouseup', endDrag);
+
+    landscape.addEventListener('touchstart', startDrag, {passive: false});
+    window.addEventListener('touchmove', moveDrag, {passive: false});
+    window.addEventListener('touchend', endDrag);
+
+    // Butonlar
+    document.getElementById('btnLeft').addEventListener('click', () => {
+        if (!isZoomed) return;
+        posX += 180;
+        const maxX = (scale - 1) * window.innerWidth * 0.45;
+        posX = Math.min(maxX, posX);
+        updateTransform();
+    });
+
+    document.getElementById('btnRight').addEventListener('click', () => {
+        if (!isZoomed) return;
+        posX -= 180;
+        const maxX = (scale - 1) * window.innerWidth * 0.45;
+        posX = Math.max(-maxX, posX);
+        updateTransform();
+    });
+
+    document.getElementById('btnReset').addEventListener('click', () => {
+        if (!isZoomed) return;
+        posX = 0;
+        posY = 0;
+        updateTransform();
+    });
+
+    closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        hideMessage();
+        if (isZoomed) exitExplore();
+    });
+
+    // Yıldızlar
+    const canvas = document.getElementById('bg-canvas');
+    const ctx = canvas.getContext('2d');
+    let w, h;
+
+    function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const stars = Array.from({length: 130}, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 1.4 + 0.3,
+        a: Math.random(),
+        s: Math.random() * 0.03 + 0.008
+    }));
+
+    function draw() {
+        ctx.clearRect(0, 0, w, h);
+        stars.forEach(s => {
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255, 230, 200, ${s.a})`;
+            ctx.fill();
+            s.a += s.s;
+            if (s.a > 0.95 || s.a < 0.1) s.s *= -1;
+        });
+        requestAnimationFrame(draw);
+    }
+    draw();
+</script>
+</body>
+</html>
